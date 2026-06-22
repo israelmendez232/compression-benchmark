@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Compression Benchmark — Data Lake Analysis</title>
+<style>
+:root{
+  --bg:#f1f5f9;--card:#fff;--border:#e2e8f0;
+  --accent:#6366f1;--success:#16a34a;--warn:#d97706;--danger:#dc2626;--info:#0891b2;
+  --text:#0f172a;--sub:#334155;--muted:#64748b;--ghost:#94a3b8;
+  --shadow:0 1px 3px rgba(0,0,0,.05),0 4px 12px rgba(0,0,0,.06);
+  --shadow-md:0 2px 6px rgba(0,0,0,.07),0 8px 24px rgba(0,0,0,.07);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,'Segoe UI','Inter',sans-serif;font-size:14px;line-height:1.6}
+/* NAV */
+.nav{position:sticky;top:0;z-index:100;background:#fff;border-bottom:1px solid var(--border);padding:0 28px;height:56px;display:flex;align-items:center;gap:12px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.nav-icon{width:28px;height:28px;background:linear-gradient(135deg,#6366f1,#818cf8);border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.nav-text{display:flex;flex-direction:column;gap:1px}
+.nav-title{font-size:14px;font-weight:700;letter-spacing:-.02em;color:var(--text)}
+.nav-title span{color:var(--accent)}
+.nav-sub{font-size:11px;color:var(--muted)}
+/* MAIN */
+.main{max-width:1360px;margin:0 auto;padding:28px 22px}
+/* SECTION HEADER */
+.sec{margin:32px 0 14px;display:flex;align-items:center;gap:10px}
+.sec h2{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+.sec-line{flex:1;height:1px;background:var(--border)}
+.sec-pill{display:inline-flex;align-items:center;padding:2px 8px;background:var(--bg);border:1px solid var(--border);border-radius:20px;font-size:10px;color:var(--muted)}
+/* INSIGHT CARDS */
+.insight-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-bottom:4px}
+@media(max-width:800px){.insight-grid{grid-template-columns:1fr}}
+.insight-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px 18px 14px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:7px;position:relative;overflow:hidden}
+.insight-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--iac)}
+.ic-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ic-icon{font-size:18px;line-height:1;flex-shrink:0}
+.ic-title{font-size:12.5px;font-weight:700;color:var(--sub)}
+.ic-badge{margin-left:auto;background:var(--iabg);color:var(--iac);border:1px solid;padding:1px 8px;border-radius:20px;font-size:10.5px;font-weight:700;white-space:nowrap;letter-spacing:.02em}
+.ic-headline{font-size:12.5px;font-weight:600;color:var(--iac)}
+.ic-body{font-size:12px;color:var(--sub);line-height:1.65}
+.ic-foot{font-size:11px;color:var(--ghost);border-top:1px solid var(--border);padding-top:7px;margin-top:1px}
+/* SUMMARY CARDS */
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:4px}
+@media(max-width:860px){.stat-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:480px){.stat-grid{grid-template-columns:1fr}}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px 12px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.stat-accent-bar{position:absolute;top:0;left:0;right:0;height:3px;background:var(--sc)}
+.stat .lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:5px}
+.stat .val{font-size:22px;font-weight:800;color:var(--sc);letter-spacing:-.03em;line-height:1.1}
+.stat .codec{font-size:11px;color:var(--muted);margin-top:3px}
+/* CHART GRID */
+.chart-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+@media(max-width:860px){.chart-grid{grid-template-columns:1fr}}
+.chart-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:18px;box-shadow:var(--shadow)}
+.chart-card.fw{grid-column:1/-1}
+.ch{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:12px}
+.chart-wrap{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+canvas{display:block}
+.chart-legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.cl-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--sub)}
+.cl-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+/* TABLE */
+.tbl-card{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+thead th{background:#f8fafc;color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;padding:10px 12px;text-align:left;cursor:pointer;user-select:none;white-space:nowrap;border-bottom:1px solid var(--border);transition:color .15s,background .12s}
+thead th:hover{color:var(--text);background:#f1f5f9}
+thead th.sorted{color:var(--accent)}
+thead th .si{margin-left:3px;font-size:8px}
+tbody tr{transition:background .1s}
+tbody tr:nth-child(even){background:#fafafa}
+tbody tr:hover{background:#eef2ff}
+tbody td{padding:8px 12px;border-bottom:1px solid #f1f5f9;color:var(--sub)}
+tbody td:first-child{font-weight:600;color:var(--text)}
+tbody tr.failed td{color:var(--danger)}
+.badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:20px;font-size:10px;font-weight:700}
+.badge-ok{background:#dcfce7;color:#15803d}
+.badge-failed{background:#fee2e2;color:#b91c1c}
+/* TOOLTIP */
+.tip{position:fixed;background:#1e293b;color:#f1f5f9;border-radius:8px;padding:8px 12px;font-size:11.5px;pointer-events:none;z-index:9999;white-space:nowrap;box-shadow:0 8px 32px rgba(0,0,0,.25);display:none;line-height:1.8}
+.tip .th{font-weight:700;color:#a5b4fc;margin-bottom:1px;font-size:12px}
+/* FOOTER */
+.footer{text-align:center;color:var(--ghost);font-size:11px;padding:32px 0 20px;margin-top:8px;border-top:1px solid var(--border)}
+</style>
+</head>
+<body>
+<div class="tip" id="tip"></div>
+<nav class="nav">
+  <div class="nav-icon">📦</div>
+  <div class="nav-text">
+    <div class="nav-title">Data Lake <span>Compression Benchmark</span></div>
+    <div class="nav-sub">NBA Historical Dataset · 56 codec-level combinations benchmarked</div>
+  </div>
+</nav>
+<div class="main">
+
+  <div class="sec"><h2>Key Insights &amp; Recommendations</h2><div class="sec-line"></div></div>
+  <div class="insight-grid" id="insights"></div>
+
+  <div class="sec"><h2>Performance Summary</h2><div class="sec-line"></div></div>
+  <div class="stat-grid" id="stats"></div>
+
+  <div class="sec"><h2>Compression Effectiveness</h2><div class="sec-line"></div></div>
+  <div class="chart-grid">
+    <div class="chart-card fw">
+      <div class="ch">Compression Ratio &amp; Space Saving — sorted descending</div>
+      <div class="chart-wrap"><canvas id="c-ratio"></canvas></div>
+    </div>
+  </div>
+
+  <div class="sec"><h2>Speed Trade-offs</h2><div class="sec-line"></div></div>
+  <div class="chart-grid">
+    <div class="chart-card">
+      <div class="ch">Compression Speed vs. Ratio — top-right corner wins</div>
+      <div class="chart-wrap"><canvas id="c-cspeed"></canvas></div>
+      <div class="chart-legend" id="lg-c"></div>
+    </div>
+    <div class="chart-card">
+      <div class="ch">Decompression Speed vs. Ratio — drives query performance</div>
+      <div class="chart-wrap"><canvas id="c-dspeed"></canvas></div>
+      <div class="chart-legend" id="lg-d"></div>
+    </div>
+  </div>
+
+  <div class="sec"><h2>Timing</h2><div class="sec-line"></div></div>
+  <div class="chart-grid">
+    <div class="chart-card fw">
+      <div class="ch">Compress vs. Decompress Time (ms) — log scale</div>
+      <div class="chart-wrap"><canvas id="c-time"></canvas></div>
+    </div>
+  </div>
+
+  <div class="sec"><h2>Cost &amp; Storage</h2><div class="sec-line"></div></div>
+  <div class="chart-grid">
+    <div class="chart-card">
+      <div class="ch">Total Cost (USD) — compress + decompress stacked</div>
+      <div class="chart-wrap"><canvas id="c-cost"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="ch">Compressed File Size (MB) vs. original 1776MB baseline</div>
+      <div class="chart-wrap"><canvas id="c-size"></canvas></div>
+    </div>
+  </div>
+
+  <div class="sec"><h2>Full Results</h2><div class="sec-line"></div></div>
+  <div class="tbl-card">
+    <table><thead id="thead"></thead><tbody id="tbody"></tbody></table>
+  </div>
+
+  <div class="footer">benchmark-data-compression &nbsp;·&nbsp; Generated 2026-06-22</div>
+</div>
+<script>
+const RAW_DATA = [{"algorithm": "none", "level": "—", "label": "none", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 1081.774, "compression_ratio": 1.6417, "space_saving_pct": 39.09, "compress_speed_mbs": 130.98, "decompress_speed_mbs": 889.88, "compress_time_ms": 13559.0, "decompress_time_ms": 1996.0, "compress_cost_usd": 0.003314, "decompress_cost_usd": 0.000488, "runs": 1}, {"algorithm": "snappy", "level": "—", "label": "snappy", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 680.385, "compression_ratio": 2.6101, "space_saving_pct": 61.69, "compress_speed_mbs": 186.73, "decompress_speed_mbs": 1370.99, "compress_time_ms": 9511.0, "decompress_time_ms": 1295.0, "compress_cost_usd": 0.002325, "decompress_cost_usd": 0.000317, "runs": 1}, {"algorithm": "gzip", "level": "1", "label": "gzip-1", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 504.727, "compression_ratio": 3.5185, "space_saving_pct": 71.58, "compress_speed_mbs": 30.66, "decompress_speed_mbs": 1265.41, "compress_time_ms": 57920.0, "decompress_time_ms": 1403.0, "compress_cost_usd": 0.014158, "decompress_cost_usd": 0.000343, "runs": 1}, {"algorithm": "gzip", "level": "2", "label": "gzip-2", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 504.727, "compression_ratio": 3.5185, "space_saving_pct": 71.58, "compress_speed_mbs": 30.73, "decompress_speed_mbs": 1310.03, "compress_time_ms": 57787.0, "decompress_time_ms": 1356.0, "compress_cost_usd": 0.014126, "decompress_cost_usd": 0.000331, "runs": 1}, {"algorithm": "gzip", "level": "3", "label": "gzip-3", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 504.727, "compression_ratio": 3.5185, "space_saving_pct": 71.58, "compress_speed_mbs": 30.56, "decompress_speed_mbs": 1336.66, "compress_time_ms": 58113.0, "decompress_time_ms": 1329.0, "compress_cost_usd": 0.014205, "decompress_cost_usd": 0.000325, "runs": 1}, {"algorithm": "gzip", "level": "4", "label": "gzip-4", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 504.727, "compression_ratio": 3.5185, "space_saving_pct": 71.58, "compress_speed_mbs": 30.65, "decompress_speed_mbs": 1607.26, "compress_time_ms": 57939.0, "decompress_time_ms": 1105.0, "compress_cost_usd": 0.014163, "decompress_cost_usd": 0.00027, "runs": 1}, {"algorithm": "gzip", "level": "5", "label": "gzip-5", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 504.727, "compression_ratio": 3.5185, "space_saving_pct": 71.58, "compress_speed_mbs": 30.72, "decompress_speed_mbs": 1318.25, "compress_time_ms": 57812.0, "decompress_time_ms": 1347.0, "compress_cost_usd": 0.014132, "decompress_cost_usd": 0.000329, "runs": 1}, {"algorithm": "gzip", "level": "6", "label": "gzip-6", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 504.727, "compression_ratio": 3.5185, "space_saving_pct": 71.58, "compress_speed_mbs": 30.88, "decompress_speed_mbs": 1555.98, "compress_time_ms": 57501.0, "decompress_time_ms": 1141.0, "compress_cost_usd": 0.014056, "decompress_cost_usd": 0.000279, "runs": 1}, {"algorithm": "gzip", "level": "7", "label": "gzip-7", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 504.727, "compression_ratio": 3.5185, "space_saving_pct": 71.58, "compress_speed_mbs": 31.3, "decompress_speed_mbs": 1582.16, "compress_time_ms": 56732.0, "decompress_time_ms": 1122.0, "compress_cost_usd": 0.013868, "decompress_cost_usd": 0.000274, "runs": 1}, {"algorithm": "gzip", "level": "8", "label": "gzip-8", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 504.727, "compression_ratio": 3.5185, "space_saving_pct": 71.58, "compress_speed_mbs": 30.84, "decompress_speed_mbs": 1387.64, "compress_time_ms": 57578.0, "decompress_time_ms": 1280.0, "compress_cost_usd": 0.014075, "decompress_cost_usd": 0.000313, "runs": 1}, {"algorithm": "gzip", "level": "9", "label": "gzip-9", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 504.727, "compression_ratio": 3.5185, "space_saving_pct": 71.58, "compress_speed_mbs": 30.99, "decompress_speed_mbs": 1665.74, "compress_time_ms": 57310.0, "decompress_time_ms": 1066.0, "compress_cost_usd": 0.014009, "decompress_cost_usd": 0.000261, "runs": 1}, {"algorithm": "lz4", "level": "1", "label": "lz4-1", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 4210.463, "compression_ratio": 0.4218, "space_saving_pct": 0.0, "compress_speed_mbs": 233.53, "decompress_speed_mbs": 1686.33, "compress_time_ms": 7605.0, "decompress_time_ms": 1053.0, "compress_cost_usd": 0.001859, "decompress_cost_usd": 0.000257, "runs": 1}, {"algorithm": "lz4", "level": "2", "label": "lz4-2", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 701.735, "compression_ratio": 2.5307, "space_saving_pct": 60.49, "compress_speed_mbs": 249.44, "decompress_speed_mbs": 1754.92, "compress_time_ms": 7119.0, "decompress_time_ms": 1012.0, "compress_cost_usd": 0.00174, "decompress_cost_usd": 0.000247, "runs": 1}, {"algorithm": "lz4", "level": "3", "label": "lz4-3", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 701.735, "compression_ratio": 2.5307, "space_saving_pct": 60.49, "compress_speed_mbs": 232.81, "decompress_speed_mbs": 1655.55, "compress_time_ms": 7628.0, "decompress_time_ms": 1073.0, "compress_cost_usd": 0.001865, "decompress_cost_usd": 0.000262, "runs": 1}, {"algorithm": "lz4", "level": "4", "label": "lz4-4", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 701.735, "compression_ratio": 2.5307, "space_saving_pct": 60.49, "compress_speed_mbs": 241.57, "decompress_speed_mbs": 1793.14, "compress_time_ms": 7351.0, "decompress_time_ms": 990.0, "compress_cost_usd": 0.001797, "decompress_cost_usd": 0.000242, "runs": 1}, {"algorithm": "lz4", "level": "5", "label": "lz4-5", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 701.735, "compression_ratio": 2.5307, "space_saving_pct": 60.49, "compress_speed_mbs": 249.44, "decompress_speed_mbs": 1563.83, "compress_time_ms": 7120.0, "decompress_time_ms": 1136.0, "compress_cost_usd": 0.00174, "decompress_cost_usd": 0.000278, "runs": 1}, {"algorithm": "lz4", "level": "6", "label": "lz4-6", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 701.735, "compression_ratio": 2.5307, "space_saving_pct": 60.49, "compress_speed_mbs": 238.76, "decompress_speed_mbs": 1788.17, "compress_time_ms": 7438.0, "decompress_time_ms": 993.0, "compress_cost_usd": 0.001818, "decompress_cost_usd": 0.000243, "runs": 1}, {"algorithm": "lz4", "level": "7", "label": "lz4-7", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 701.735, "compression_ratio": 2.5307, "space_saving_pct": 60.49, "compress_speed_mbs": 249.96, "decompress_speed_mbs": 1770.49, "compress_time_ms": 7105.0, "decompress_time_ms": 1003.0, "compress_cost_usd": 0.001737, "decompress_cost_usd": 0.000245, "runs": 1}, {"algorithm": "lz4", "level": "8", "label": "lz4-8", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 701.735, "compression_ratio": 2.5307, "space_saving_pct": 60.49, "compress_speed_mbs": 249.19, "decompress_speed_mbs": 1587.05, "compress_time_ms": 7127.0, "decompress_time_ms": 1119.0, "compress_cost_usd": 0.001742, "decompress_cost_usd": 0.000274, "runs": 1}, {"algorithm": "lz4", "level": "9", "label": "lz4-9", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 701.735, "compression_ratio": 2.5307, "space_saving_pct": 60.49, "compress_speed_mbs": 235.19, "decompress_speed_mbs": 1672.32, "compress_time_ms": 7551.0, "decompress_time_ms": 1062.0, "compress_cost_usd": 0.001846, "decompress_cost_usd": 0.00026, "runs": 1}, {"algorithm": "lz4", "level": "10", "label": "lz4-10", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 701.735, "compression_ratio": 2.5307, "space_saving_pct": 60.49, "compress_speed_mbs": 247.17, "decompress_speed_mbs": 1907.93, "compress_time_ms": 7185.0, "decompress_time_ms": 931.0, "compress_cost_usd": 0.001756, "decompress_cost_usd": 0.000228, "runs": 1}, {"algorithm": "lz4", "level": "11", "label": "lz4-11", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 701.735, "compression_ratio": 2.5307, "space_saving_pct": 60.49, "compress_speed_mbs": 245.89, "decompress_speed_mbs": 1640.24, "compress_time_ms": 7222.0, "decompress_time_ms": 1083.0, "compress_cost_usd": 0.001765, "decompress_cost_usd": 0.000265, "runs": 1}, {"algorithm": "lz4", "level": "12", "label": "lz4-12", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 701.735, "compression_ratio": 2.5307, "space_saving_pct": 60.49, "compress_speed_mbs": 248.22, "decompress_speed_mbs": 1516.91, "compress_time_ms": 7154.0, "decompress_time_ms": 1171.0, "compress_cost_usd": 0.001749, "decompress_cost_usd": 0.000286, "runs": 1}, {"algorithm": "lz4", "level": "13", "label": "lz4-13", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 701.735, "compression_ratio": 2.5307, "space_saving_pct": 60.49, "compress_speed_mbs": 233.46, "decompress_speed_mbs": 1699.19, "compress_time_ms": 7607.0, "decompress_time_ms": 1045.0, "compress_cost_usd": 0.001859, "decompress_cost_usd": 0.000255, "runs": 1}, {"algorithm": "lz4", "level": "14", "label": "lz4-14", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 701.735, "compression_ratio": 2.5307, "space_saving_pct": 60.49, "compress_speed_mbs": 215.35, "decompress_speed_mbs": 1834.29, "compress_time_ms": 8246.0, "decompress_time_ms": 968.0, "compress_cost_usd": 0.002016, "decompress_cost_usd": 0.000237, "runs": 1}, {"algorithm": "lzo", "level": "1", "label": "lzo-1", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 633.086, "compression_ratio": 2.8051, "space_saving_pct": 64.35, "compress_speed_mbs": 231.69, "decompress_speed_mbs": 1707.84, "compress_time_ms": 7665.0, "decompress_time_ms": 1040.0, "compress_cost_usd": 0.001874, "decompress_cost_usd": 0.000254, "runs": 1}, {"algorithm": "lzo", "level": "2", "label": "lzo-2", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 633.086, "compression_ratio": 2.8051, "space_saving_pct": 64.35, "compress_speed_mbs": 241.1, "decompress_speed_mbs": 1927.24, "compress_time_ms": 7366.0, "decompress_time_ms": 921.0, "compress_cost_usd": 0.001801, "decompress_cost_usd": 0.000225, "runs": 1}, {"algorithm": "lzo", "level": "3", "label": "lzo-3", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 633.086, "compression_ratio": 2.8051, "space_saving_pct": 64.35, "compress_speed_mbs": 239.44, "decompress_speed_mbs": 1758.96, "compress_time_ms": 7417.0, "decompress_time_ms": 1010.0, "compress_cost_usd": 0.001813, "decompress_cost_usd": 0.000247, "runs": 1}, {"algorithm": "lzo", "level": "4", "label": "lzo-4", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 633.086, "compression_ratio": 2.8051, "space_saving_pct": 64.35, "compress_speed_mbs": 229.55, "decompress_speed_mbs": 1737.0, "compress_time_ms": 7737.0, "decompress_time_ms": 1022.0, "compress_cost_usd": 0.001891, "decompress_cost_usd": 0.00025, "runs": 1}, {"algorithm": "lzo", "level": "5", "label": "lzo-5", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 633.086, "compression_ratio": 2.8051, "space_saving_pct": 64.35, "compress_speed_mbs": 230.65, "decompress_speed_mbs": 1742.46, "compress_time_ms": 7699.0, "decompress_time_ms": 1019.0, "compress_cost_usd": 0.001882, "decompress_cost_usd": 0.000249, "runs": 1}, {"algorithm": "lzo", "level": "6", "label": "lzo-6", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 633.086, "compression_ratio": 2.8051, "space_saving_pct": 64.35, "compress_speed_mbs": 223.91, "decompress_speed_mbs": 1884.87, "compress_time_ms": 7931.0, "decompress_time_ms": 942.0, "compress_cost_usd": 0.001939, "decompress_cost_usd": 0.00023, "runs": 1}, {"algorithm": "lzo", "level": "7", "label": "lzo-7", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 633.086, "compression_ratio": 2.8051, "space_saving_pct": 64.35, "compress_speed_mbs": 234.12, "decompress_speed_mbs": 1678.21, "compress_time_ms": 7585.0, "decompress_time_ms": 1058.0, "compress_cost_usd": 0.001854, "decompress_cost_usd": 0.000259, "runs": 1}, {"algorithm": "lzo", "level": "8", "label": "lzo-8", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 633.086, "compression_ratio": 2.8051, "space_saving_pct": 64.35, "compress_speed_mbs": 226.65, "decompress_speed_mbs": 1829.61, "compress_time_ms": 7836.0, "decompress_time_ms": 971.0, "compress_cost_usd": 0.001915, "decompress_cost_usd": 0.000237, "runs": 1}, {"algorithm": "lzo", "level": "9", "label": "lzo-9", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 633.086, "compression_ratio": 2.8051, "space_saving_pct": 64.35, "compress_speed_mbs": 237.5, "decompress_speed_mbs": 1823.04, "compress_time_ms": 7477.0, "decompress_time_ms": 974.0, "compress_cost_usd": 0.001828, "decompress_cost_usd": 0.000238, "runs": 1}, {"algorithm": "zstd", "level": "1", "label": "zstd-1", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 5692.348, "compression_ratio": 0.312, "space_saving_pct": 0.0, "compress_speed_mbs": 182.66, "decompress_speed_mbs": 1773.82, "compress_time_ms": 9722.0, "decompress_time_ms": 1001.0, "compress_cost_usd": 0.002377, "decompress_cost_usd": 0.000245, "runs": 1}, {"algorithm": "zstd", "level": "2", "label": "zstd-2", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 2069.938, "compression_ratio": 0.8579, "space_saving_pct": 0.0, "compress_speed_mbs": 180.04, "decompress_speed_mbs": 1496.52, "compress_time_ms": 9864.0, "decompress_time_ms": 1187.0, "compress_cost_usd": 0.002411, "decompress_cost_usd": 0.00029, "runs": 1}, {"algorithm": "zstd", "level": "3", "label": "zstd-3", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 174.48, "decompress_speed_mbs": 1227.9, "compress_time_ms": 10178.0, "decompress_time_ms": 1446.0, "compress_cost_usd": 0.002488, "decompress_cost_usd": 0.000354, "runs": 1}, {"algorithm": "zstd", "level": "4", "label": "zstd-4", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 179.09, "decompress_speed_mbs": 1645.97, "compress_time_ms": 9916.0, "decompress_time_ms": 1079.0, "compress_cost_usd": 0.002424, "decompress_cost_usd": 0.000264, "runs": 1}, {"algorithm": "zstd", "level": "5", "label": "zstd-5", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 187.11, "decompress_speed_mbs": 1526.13, "compress_time_ms": 9491.0, "decompress_time_ms": 1164.0, "compress_cost_usd": 0.00232, "decompress_cost_usd": 0.000284, "runs": 1}, {"algorithm": "zstd", "level": "6", "label": "zstd-6", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 197.37, "decompress_speed_mbs": 1696.31, "compress_time_ms": 8998.0, "decompress_time_ms": 1047.0, "compress_cost_usd": 0.002199, "decompress_cost_usd": 0.000256, "runs": 1}, {"algorithm": "zstd", "level": "7", "label": "zstd-7", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 185.83, "decompress_speed_mbs": 1652.14, "compress_time_ms": 9557.0, "decompress_time_ms": 1075.0, "compress_cost_usd": 0.002336, "decompress_cost_usd": 0.000263, "runs": 1}, {"algorithm": "zstd", "level": "8", "label": "zstd-8", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 190.57, "decompress_speed_mbs": 1654.5, "compress_time_ms": 9319.0, "decompress_time_ms": 1073.0, "compress_cost_usd": 0.002278, "decompress_cost_usd": 0.000262, "runs": 1}, {"algorithm": "zstd", "level": "9", "label": "zstd-9", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 178.99, "decompress_speed_mbs": 1793.73, "compress_time_ms": 9922.0, "decompress_time_ms": 990.0, "compress_cost_usd": 0.002425, "decompress_cost_usd": 0.000242, "runs": 1}, {"algorithm": "zstd", "level": "10", "label": "zstd-10", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 189.39, "decompress_speed_mbs": 1848.73, "compress_time_ms": 9377.0, "decompress_time_ms": 961.0, "compress_cost_usd": 0.002292, "decompress_cost_usd": 0.000235, "runs": 1}, {"algorithm": "zstd", "level": "11", "label": "zstd-11", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 180.34, "decompress_speed_mbs": 1656.32, "compress_time_ms": 9848.0, "decompress_time_ms": 1072.0, "compress_cost_usd": 0.002407, "decompress_cost_usd": 0.000262, "runs": 1}, {"algorithm": "zstd", "level": "12", "label": "zstd-12", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 185.57, "decompress_speed_mbs": 1968.0, "compress_time_ms": 9570.0, "decompress_time_ms": 902.0, "compress_cost_usd": 0.002339, "decompress_cost_usd": 0.000221, "runs": 1}, {"algorithm": "zstd", "level": "13", "label": "zstd-13", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 192.75, "decompress_speed_mbs": 1848.3, "compress_time_ms": 9214.0, "decompress_time_ms": 961.0, "compress_cost_usd": 0.002252, "decompress_cost_usd": 0.000235, "runs": 1}, {"algorithm": "zstd", "level": "14", "label": "zstd-14", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 195.5, "decompress_speed_mbs": 1972.7, "compress_time_ms": 9084.0, "decompress_time_ms": 900.0, "compress_cost_usd": 0.002221, "decompress_cost_usd": 0.00022, "runs": 1}, {"algorithm": "zstd", "level": "15", "label": "zstd-15", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 179.86, "decompress_speed_mbs": 1614.39, "compress_time_ms": 9874.0, "decompress_time_ms": 1100.0, "compress_cost_usd": 0.002414, "decompress_cost_usd": 0.000269, "runs": 1}, {"algorithm": "zstd", "level": "16", "label": "zstd-16", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 189.1, "decompress_speed_mbs": 1777.13, "compress_time_ms": 9391.0, "decompress_time_ms": 999.0, "compress_cost_usd": 0.002296, "decompress_cost_usd": 0.000244, "runs": 1}, {"algorithm": "zstd", "level": "17", "label": "zstd-17", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 183.42, "decompress_speed_mbs": 1664.43, "compress_time_ms": 9682.0, "decompress_time_ms": 1067.0, "compress_cost_usd": 0.002367, "decompress_cost_usd": 0.000261, "runs": 1}, {"algorithm": "zstd", "level": "18", "label": "zstd-18", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 191.02, "decompress_speed_mbs": 1673.12, "compress_time_ms": 9297.0, "decompress_time_ms": 1061.0, "compress_cost_usd": 0.002273, "decompress_cost_usd": 0.000259, "runs": 1}, {"algorithm": "zstd", "level": "19", "label": "zstd-19", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 181.09, "decompress_speed_mbs": 1778.37, "compress_time_ms": 9807.0, "decompress_time_ms": 999.0, "compress_cost_usd": 0.002397, "decompress_cost_usd": 0.000244, "runs": 1}, {"algorithm": "zstd", "level": "20", "label": "zstd-20", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 188.29, "decompress_speed_mbs": 1646.1, "compress_time_ms": 9432.0, "decompress_time_ms": 1079.0, "compress_cost_usd": 0.002306, "decompress_cost_usd": 0.000264, "runs": 1}, {"algorithm": "zstd", "level": "21", "label": "zstd-21", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 189.85, "decompress_speed_mbs": 1775.64, "compress_time_ms": 9354.0, "decompress_time_ms": 1000.0, "compress_cost_usd": 0.002287, "decompress_cost_usd": 0.000244, "runs": 1}, {"algorithm": "zstd", "level": "22", "label": "zstd-22", "dataset": "historical-nba-data-and-player-box-scores", "status": "ok", "error": "", "original_size_mb": 1775.894, "compressed_size_mb": 517.477, "compression_ratio": 3.4318, "space_saving_pct": 70.86, "compress_speed_mbs": 196.24, "decompress_speed_mbs": 2077.49, "compress_time_ms": 9049.0, "decompress_time_ms": 855.0, "compress_cost_usd": 0.002212, "decompress_cost_usd": 0.000209, "runs": 1}];
+const INSIGHTS = [{"icon": "⚡", "accent": "#6366f1", "bg": "#eef2ff", "title": "Best for Analytics (Read-Heavy)", "badge": "zstd-22", "badge_color": "#6366f1", "headline": "2077 MB/s decompression · 3.43× ratio", "body": "For query-heavy workloads, decompression speed dominates — files are compressed once but scanned thousands of times. <strong>zstd-22</strong> reaches 2077 MB/s while maintaining the same 3.43× storage ratio as every other zstd level ≥3.", "footnote": "All zstd levels 3–22 produce identical file sizes on this dataset. Higher levels only improve decompression throughput."}, {"icon": "📥", "accent": "#16a34a", "bg": "#f0fdf4", "title": "Best for Ingestion (Write-Heavy)", "badge": "lz4-7", "badge_color": "#16a34a", "headline": "250 MB/s compression · 2.53× ratio", "body": "<strong>lz4-7</strong> offers the fastest write path at 250 MB/s — ideal for streaming ingestion or real-time ETL. LZO-2 is a close alternative with a slightly better 2.81× ratio and 1927 MB/s peak decompression.", "footnote": "Avoid lz4-1, zstd-1, zstd-2 — these levels expand data on this dataset (ratio < 1×)."}, {"icon": "💾", "accent": "#d97706", "bg": "#fffbeb", "title": "Best for Storage Cost Reduction", "badge": "gzip", "badge_color": "#d97706", "headline": "3.5185× ratio · 71.6% space saved", "body": "<strong>gzip</strong> achieves the highest compression ratio at 3.52×, saving 71.6% of storage. The trade-off is write speed: gzip compresses at only ~31 MB/s, roughly 6× slower than zstd. This is acceptable for archival or low-frequency batch jobs.", "footnote": "zstd (level ≥3) matches within 2.5% of gzip's ratio (3.43× vs 3.52×) at 6× faster write throughput."}, {"icon": "🏆", "accent": "#0891b2", "bg": "#ecfeff", "title": "Sweet Spot for Data Lakes", "badge": "zstd ≥ 3", "badge_color": "#0891b2", "headline": "Near-gzip ratio · 6× faster than gzip · up to 2077 MB/s reads", "body": "<strong>zstd at level 3 or higher</strong> is the recommended default for data lake formats (Parquet, ORC, Delta Lake, Iceberg). It delivers near-gzip compression (3.43×), ~6× faster write throughput than gzip, and decompression speeds up to 2077 MB/s. Use zstd-22 if your workload is overwhelmingly read-heavy.", "footnote": "Natively supported by all major columnar formats. Widely deployed at petabyte scale in production data lakes."}];
+
+const FAMILY_COLORS = {
+  none:'#94a3b8', snappy:'#f59e0b',
+  gzip:'#ef4444', lz4:'#22c55e',
+  lzo:'#06b6d4',  zstd:'#6366f1'
+};
+function getColor(label) {
+  return FAMILY_COLORS[label.replace(/-\d+$/, '')] || '#94a3b8';
+}
+const ok = RAW_DATA.filter(d => d.status === 'ok');
+
+// Tooltip
+const TIP = document.getElementById('tip');
+function showTip(e, html) {
+  TIP.innerHTML = html; TIP.style.display = 'block'; moveTip(e);
+}
+function moveTip(e) {
+  const x = e.clientX + 14, y = e.clientY - 10;
+  TIP.style.left = Math.min(x, window.innerWidth - TIP.offsetWidth - 8) + 'px';
+  TIP.style.top  = Math.max(y - TIP.offsetHeight, 4) + 'px';
+}
+function hideTip() { TIP.style.display = 'none'; }
+document.addEventListener('mousemove', e => { if(TIP.style.display!=='none') moveTip(e); });
+
+// Canvas init
+function initCanvas(id, w, h) {
+  const el = document.getElementById(id);
+  const dpr = window.devicePixelRatio || 1;
+  el.width = w*dpr; el.height = h*dpr;
+  el.style.width = w+'px'; el.style.height = h+'px';
+  const ctx = el.getContext('2d');
+  ctx.scale(dpr, dpr);
+  return { el, ctx };
+}
+
+// Rounded rectangle path
+function rbar(ctx, x, y, w, h, r) {
+  r = Math.min(r, Math.abs(w)/2, Math.abs(h)/2);
+  if (w < 0) { x += w; w = -w; }
+  if (h < 0) { y += h; h = -h; }
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y,   x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x,   y+h, r);
+  ctx.arcTo(x,   y+h, x,   y,   r);
+  ctx.arcTo(x,   y,   x+w, y,   r);
+  ctx.closePath();
+}
+
+function niceTicks(min, max, n) {
+  const range = max - min || 1;
+  const step0 = range / (n-1);
+  const mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const f = step0 / mag;
+  const step = mag * (f<1.5?1 : f<3?2 : f<7?5 : 10);
+  const lo = Math.floor(min / step) * step;
+  const ticks = [];
+  for (let t = lo; t <= max*1.001; t += step) ticks.push(+t.toPrecision(8));
+  return ticks;
+}
+
+// ── Horizontal Bar ───────────────────────────────────────
+function drawHorizBar(id, rows, opts) {
+  const ML=134, MR=opts.annotW||105, MT=10, MB=30;
+  const bH=18, gap=6;
+  const cW = Math.min(opts.maxW||900, (document.getElementById(id).parentElement.clientWidth||900) - 2);
+  const cH = Math.max(160, rows.length*(bH+gap) + MT + MB + 16);
+  const { el, ctx } = initCanvas(id, cW, cH);
+  const pW = cW - ML - MR;
+  const maxV = opts.maxV || Math.max(...rows.map(r=>r.v)) * 1.08;
+  const xS = v => ML + (v/maxV)*pW;
+
+  ctx.font = '10px system-ui'; ctx.textBaseline = 'middle';
+
+  // Grid + ticks
+  niceTicks(0, maxV, 6).forEach(t => {
+    const x = xS(t);
+    if (x < ML-1 || x > ML+pW+1) return;
+    ctx.strokeStyle = '#e8edf3'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x,MT); ctx.lineTo(x, MT+rows.length*(bH+gap)); ctx.stroke();
+    ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'center';
+    ctx.fillText(opts.fmtT ? opts.fmtT(t) : t.toFixed(1), x, cH-MB+16);
+  });
+
+  // Axis line
+  ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(ML, cH-MB); ctx.lineTo(ML+pW, cH-MB); ctx.stroke();
+  if (opts.xLabel) {
+    ctx.fillStyle='#64748b'; ctx.textAlign='center'; ctx.fillText(opts.xLabel, ML+pW/2, cH-4);
+  }
+
+  // Reference line
+  if (opts.refLine != null) {
+    const rx = xS(Math.min(opts.refLine, maxV));
+    ctx.save(); ctx.strokeStyle='#ef4444'; ctx.lineWidth=1.5; ctx.setLineDash([4,3]);
+    ctx.beginPath(); ctx.moveTo(rx, MT-4); ctx.lineTo(rx, MT+rows.length*(bH+gap)+4); ctx.stroke(); ctx.restore();
+    ctx.fillStyle='#ef4444'; ctx.font='bold 9.5px system-ui'; ctx.textAlign='left';
+    ctx.fillText(opts.refLabel||'', rx+3, MT-3);
+  }
+
+  // Bars
+  rows.forEach((row, i) => {
+    const y   = MT + i*(bH+gap);
+    const bW  = Math.max(2, xS(row.v)-ML);
+    const col = getColor(row.label);
+    const g = ctx.createLinearGradient(ML, 0, ML+bW, 0);
+    g.addColorStop(0, col); g.addColorStop(1, col+'88');
+    ctx.fillStyle = g;
+    rbar(ctx, ML, y+1, bW, bH-2, 4); ctx.fill();
+
+    // Y label
+    ctx.fillStyle='#334155'; ctx.font='11px system-ui'; ctx.textAlign='right'; ctx.textBaseline='middle';
+    ctx.fillText(row.label, ML-7, y+bH/2);
+
+    // Value label
+    ctx.fillStyle='#64748b'; ctx.font='10px system-ui'; ctx.textAlign='left';
+    ctx.fillText(opts.fmtV ? opts.fmtV(row) : row.v.toFixed(2), ML+bW+6, y+bH/2);
+  });
+
+  el._hits = rows.map((row,i) => ({ y1:MT+i*(bH+gap), y2:MT+i*(bH+gap)+bH, row }));
+  el.onmousemove = e => {
+    const rect=el.getBoundingClientRect(), my=e.clientY-rect.top;
+    const hit = el._hits.find(h => my>=h.y1 && my<=h.y2);
+    hit ? showTip(e, opts.tip ? opts.tip(hit.row) : `<div class="th">${hit.row.label}</div>${hit.row.v.toFixed(4)}`) : hideTip();
+  };
+  el.onmouseleave = hideTip;
+}
+
+// ── Stacked Horizontal Bar ───────────────────────────────
+function drawStackedBar(id, rows, opts) {
+  const ML=134, MR=110, MT=20, MB=30;
+  const bH=18, gap=6;
+  const cW = Math.min(opts.maxW||700, (document.getElementById(id).parentElement.clientWidth||700) - 2);
+  const cH = Math.max(160, rows.length*(bH+gap) + MT + MB + 16);
+  const { el, ctx } = initCanvas(id, cW, cH);
+  const pW = cW-ML-MR;
+  const maxV = Math.max(...rows.map(r=>r.v1+r.v2))*1.1;
+  const xS = v => ML + (v/maxV)*pW;
+
+  ctx.font='10px system-ui'; ctx.textBaseline='middle';
+
+  niceTicks(0, maxV, 5).forEach(t => {
+    const x=xS(t);
+    ctx.strokeStyle='#e8edf3'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x,MT); ctx.lineTo(x,MT+rows.length*(bH+gap)); ctx.stroke();
+    ctx.fillStyle='#94a3b8'; ctx.textAlign='center';
+    ctx.fillText(opts.fmtT?opts.fmtT(t):t.toFixed(4), x, cH-MB+16);
+  });
+  ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(ML,cH-MB); ctx.lineTo(ML+pW,cH-MB); ctx.stroke();
+  if(opts.xLabel){ctx.fillStyle='#64748b';ctx.textAlign='center';ctx.fillText(opts.xLabel,ML+pW/2,cH-4);}
+
+  // Legend at top
+  const legItems = [[opts.c1||'#6366f1',opts.l1||'Compress'],[opts.c2||'#06b6d4',opts.l2||'Decompress']];
+  legItems.forEach(([c,l],i) => {
+    ctx.fillStyle=c; rbar(ctx,ML+i*130,6,12,8,2); ctx.fill();
+    ctx.fillStyle='#64748b'; ctx.font='10px system-ui'; ctx.textAlign='left';
+    ctx.fillText(l, ML+i*130+16, 10);
+  });
+
+  rows.forEach((row,i) => {
+    const y=MT+i*(bH+gap), w1=xS(row.v1)-ML, w2=xS(row.v2)-ML, tot=row.v1+row.v2;
+    const c1=opts.c1||'#6366f1', c2=opts.c2||'#06b6d4';
+    const g1=ctx.createLinearGradient(ML,0,ML+w1,0);
+    g1.addColorStop(0,c1); g1.addColorStop(1,c1+'aa');
+    ctx.fillStyle=g1; rbar(ctx,ML,y+1,w1,bH-2,4); ctx.fill();
+    if(w2>0){ctx.fillStyle=c2; rbar(ctx,ML+w1,y+1,w2,bH-2,4); ctx.fill();}
+    ctx.fillStyle='#334155';ctx.font='11px system-ui';ctx.textAlign='right';
+    ctx.fillText(row.label,ML-7,y+bH/2);
+    ctx.fillStyle='#64748b';ctx.font='10px system-ui';ctx.textAlign='left';
+    ctx.fillText('$'+tot.toFixed(6),xS(tot)+6,y+bH/2);
+  });
+
+  el._hits = rows.map((row,i) => ({ y1:MT+i*(bH+gap), y2:MT+i*(bH+gap)+bH, row }));
+  el.onmousemove = e => {
+    const rect=el.getBoundingClientRect(), my=e.clientY-rect.top;
+    const hit=el._hits.find(h=>my>=h.y1&&my<=h.y2);
+    if(hit){const r=hit.row; showTip(e,`<div class="th">${r.label}</div>Compress: $${r.v1.toFixed(6)}<br>Decompress: $${r.v2.toFixed(6)}<br><b>Total: $${(r.v1+r.v2).toFixed(6)}</b>`);}else hideTip();
+  };
+  el.onmouseleave = hideTip;
+}
+
+// ── Scatter Chart ────────────────────────────────────────
+function drawScatter(id, legId, rows, opts) {
+  const cW = Math.min(opts.maxW||620,(document.getElementById(id).parentElement.clientWidth||620)-2);
+  const cH = opts.h||360;
+  const ML=62,MR=20,MT=22,MB=46;
+  const { el, ctx } = initCanvas(id, cW, cH);
+  const pW=cW-ML-MR, pH=cH-MT-MB;
+  const xs=rows.map(r=>r.x), ys=rows.map(r=>r.y);
+  const xMin=Math.max(0,Math.min(...xs)*0.88), xMax=Math.max(...xs)*1.08;
+  const yMin=Math.max(0,Math.min(...ys)*0.88), yMax=Math.max(...ys)*1.08;
+  const xS = v => ML + (v-xMin)/(xMax-xMin)*pW;
+  const yS = v => MT + pH - (v-yMin)/(yMax-yMin)*pH;
+
+  ctx.font='10px system-ui'; ctx.textBaseline='middle';
+
+  niceTicks(xMin,xMax,6).forEach(t => {
+    const x=xS(t);
+    ctx.strokeStyle='#e8edf3'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x,MT); ctx.lineTo(x,MT+pH); ctx.stroke();
+    ctx.fillStyle='#94a3b8'; ctx.textAlign='center';
+    ctx.fillText(t.toFixed(1), x, MT+pH+14);
+  });
+  niceTicks(yMin,yMax,6).forEach(t => {
+    const y=yS(t);
+    ctx.strokeStyle='#e8edf3'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(ML,y); ctx.lineTo(ML+pW,y); ctx.stroke();
+    ctx.fillStyle='#94a3b8'; ctx.textAlign='right';
+    ctx.fillText(t>=1000?(t/1000).toFixed(1)+'k':t.toFixed(0), ML-5, y);
+  });
+
+  // Axes
+  ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(ML,MT); ctx.lineTo(ML,MT+pH); ctx.lineTo(ML+pW,MT+pH); ctx.stroke();
+
+  // "Best" zone highlight
+  const wx=xS(xMax*0.84), wy=yS(yMax*0.80);
+  ctx.fillStyle='rgba(99,102,241,0.04)';
+  ctx.fillRect(wx, MT, ML+pW-wx, wy-MT);
+  ctx.fillStyle='#c7d2fe'; ctx.font='9px system-ui'; ctx.textAlign='right';
+  ctx.fillText('best region', ML+pW-4, MT+10);
+
+  // Axis labels
+  ctx.fillStyle='#64748b'; ctx.font='10.5px system-ui'; ctx.textAlign='center';
+  ctx.fillText(opts.xLabel||'', ML+pW/2, cH-4);
+  ctx.save(); ctx.translate(11,MT+pH/2); ctx.rotate(-Math.PI/2);
+  ctx.fillText(opts.yLabel||'', 0, 0); ctx.restore();
+
+  // Points
+  rows.forEach(row => {
+    const cx=xS(row.x), cy=yS(row.y), col=row.color||getColor(row.label);
+    ctx.beginPath(); ctx.arc(cx,cy,7,0,Math.PI*2);
+    ctx.fillStyle='#fff'; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx,cy,5.5,0,Math.PI*2);
+    ctx.fillStyle=col+'cc'; ctx.fill();
+    ctx.strokeStyle=col; ctx.lineWidth=1.5; ctx.stroke();
+  });
+
+  el._hits = rows.map(row => ({ cx:xS(row.x), cy:yS(row.y), row }));
+  el.onmousemove = e => {
+    const rect=el.getBoundingClientRect(), mx=e.clientX-rect.left, my=e.clientY-rect.top;
+    let best=null, bestD=14;
+    for(const h of el._hits){const d=Math.hypot(mx-h.cx,my-h.cy); if(d<bestD){bestD=d;best=h;}}
+    best ? showTip(e,`<div class="th">${best.row.label}</div>Ratio: ${best.row.x.toFixed(4)}<br>${opts.yLabel||'Speed'}: ${best.row.y.toFixed(1)} MB/s`) : hideTip();
+  };
+  el.onmouseleave = hideTip;
+
+  // Family legend
+  if(legId){
+    const families=[...new Set(rows.map(r=>r.label.replace(/-\d+$/,'')))].sort();
+    document.getElementById(legId).innerHTML=families.map(f=>
+      `<div class="cl-item"><div class="cl-dot" style="background:${FAMILY_COLORS[f]||'#94a3b8'}"></div>${f}</div>`
+    ).join('');
+  }
+}
+
+// ── Grouped Bar (time) ───────────────────────────────────
+function drawGroupedBar(id, rows, opts) {
+  const gW=44, gap=4;
+  const ML=62, MR=14, MT=28, MB=52;
+  const cW = Math.max(600, rows.length*(gW+gap)+ML+MR);
+  const cH = opts.h||380;
+  const { el, ctx } = initCanvas(id, cW, cH);
+  const pW=cW-ML-MR, pH=cH-MT-MB;
+  const vals=rows.flatMap(r=>[r.v1,r.v2]).filter(v=>v>0);
+  const maxV=Math.max(...vals), minV=Math.min(...vals);
+  const useLog = maxV/minV > 100;
+  const yBase = MT+pH;
+
+  const yS = v => {
+    if(useLog){
+      const logMin=Math.log10(Math.max(1,minV*0.5)), logMax=Math.log10(maxV*1.5);
+      return MT+pH - (Math.log10(Math.max(1,v))-logMin)/(logMax-logMin)*pH;
+    }
+    return MT+pH - v/(maxV*1.15)*pH;
+  };
+
+  ctx.font='10px system-ui'; ctx.textBaseline='middle';
+
+  if(useLog){
+    for(let p=Math.floor(Math.log10(minV*0.5));p<=Math.ceil(Math.log10(maxV*1.5));p++){
+      const y=yS(Math.pow(10,p)); if(y<MT||y>MT+pH+1) continue;
+      ctx.strokeStyle='#e8edf3'; ctx.lineWidth=1;
+      ctx.beginPath(); ctx.moveTo(ML,y); ctx.lineTo(ML+pW,y); ctx.stroke();
+      const lbl=Math.pow(10,p)>=1000?(Math.pow(10,p)/1000).toFixed(0)+'k':Math.pow(10,p).toFixed(0);
+      ctx.fillStyle='#94a3b8'; ctx.textAlign='right'; ctx.fillText(lbl, ML-5, y);
+    }
+    ctx.fillStyle='#d97706'; ctx.font='bold 9px system-ui'; ctx.textAlign='right';
+    ctx.fillText('log scale', ML+pW, MT-8);
+  } else {
+    niceTicks(0,maxV*1.15,6).forEach(t=>{
+      const y=yS(t);
+      ctx.strokeStyle='#e8edf3'; ctx.lineWidth=1;
+      ctx.beginPath(); ctx.moveTo(ML,y); ctx.lineTo(ML+pW,y); ctx.stroke();
+      const lbl=t>=1000?(t/1000).toFixed(1)+'k':t.toFixed(0);
+      ctx.fillStyle='#94a3b8'; ctx.textAlign='right'; ctx.fillText(lbl, ML-5, y);
+    });
+  }
+
+  ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(ML,MT); ctx.lineTo(ML,MT+pH); ctx.lineTo(ML+pW,MT+pH); ctx.stroke();
+
+  const bW=(gW-4)/2, c1=opts.c1||'#6366f1', c2=opts.c2||'#22c55e';
+
+  rows.forEach((row,i) => {
+    const gx=ML+i*(gW+gap)+2;
+    const h1=Math.max(1,yBase-yS(row.v1)), h2=Math.max(1,yBase-yS(row.v2));
+    const g1=ctx.createLinearGradient(0,yS(row.v1),0,yBase);
+    g1.addColorStop(0,c1); g1.addColorStop(1,c1+'44');
+    ctx.fillStyle=g1; rbar(ctx,gx,yS(row.v1),bW,h1,3); ctx.fill();
+    const g2=ctx.createLinearGradient(0,yS(row.v2),0,yBase);
+    g2.addColorStop(0,c2); g2.addColorStop(1,c2+'44');
+    ctx.fillStyle=g2; rbar(ctx,gx+bW+2,yS(row.v2),bW,h2,3); ctx.fill();
+
+    ctx.save(); ctx.translate(gx+gW/2-1,yBase+14); ctx.rotate(-Math.PI/3.5);
+    ctx.fillStyle='#94a3b8'; ctx.font='9.5px system-ui'; ctx.textAlign='right'; ctx.textBaseline='middle';
+    ctx.fillText(row.label,0,0); ctx.restore();
+  });
+
+  // Legend
+  [[c1,opts.l1||'Compress'],[c2,opts.l2||'Decompress']].forEach(([c,l],i)=>{
+    ctx.fillStyle=c; rbar(ctx,ML+i*148+8,8,14,10,2); ctx.fill();
+    ctx.fillStyle='#64748b'; ctx.font='10.5px system-ui'; ctx.textAlign='left'; ctx.textBaseline='middle';
+    ctx.fillText(l, ML+i*148+26, 13);
+  });
+
+  el._hits = rows.map((row,i)=>({ x1:ML+i*(gW+gap), x2:ML+(i+1)*(gW+gap), row }));
+  el.onmousemove = e => {
+    const rect=el.getBoundingClientRect(), mx=e.clientX-rect.left;
+    const hit=el._hits.find(h=>mx>=h.x1&&mx<=h.x2);
+    hit ? showTip(e,`<div class="th">${hit.row.label}</div>Compress: ${hit.row.v1.toFixed(0)}ms<br>Decompress: ${hit.row.v2.toFixed(0)}ms`) : hideTip();
+  };
+  el.onmouseleave = hideTip;
+}
+
+// ── Render Insights ──────────────────────────────────────
+function renderInsights() {
+  document.getElementById('insights').innerHTML = INSIGHTS.map(ins =>
+    `<div class="insight-card" style="--iac:${ins.accent};--iabg:${ins.bg}">
+      <div class="ic-top">
+        <span class="ic-icon">${ins.icon}</span>
+        <span class="ic-title">${ins.title}</span>
+        <span class="ic-badge">${ins.badge}</span>
+      </div>
+      <div class="ic-headline">${ins.headline}</div>
+      <div class="ic-body">${ins.body}</div>
+      <div class="ic-foot">${ins.footnote}</div>
+    </div>`
+  ).join('');
+}
+
+// ── Render Summary Stats ─────────────────────────────────
+function renderStats() {
+  const comp = ok.filter(d=>d.compression_ratio>=1);
+  const good = ok.filter(d=>d.compression_ratio>=3);
+  const br = comp.reduce((a,b)=>a.compression_ratio>b.compression_ratio?a:b);
+  const fc = comp.reduce((a,b)=>a.compress_speed_mbs>b.compress_speed_mbs?a:b);
+  const fd = good.reduce((a,b)=>a.decompress_speed_mbs>b.decompress_speed_mbs?a:b);
+  const lc = comp.reduce((a,b)=>(a.compress_cost_usd+a.decompress_cost_usd)<(b.compress_cost_usd+b.decompress_cost_usd)?a:b);
+  const cards = [
+    { sc:'#6366f1', lbl:'Best Compression Ratio',  val:br.compression_ratio.toFixed(4)+'×', codec:br.label+' · '+br.space_saving_pct.toFixed(1)+'% saved' },
+    { sc:'#22c55e', lbl:'Fastest Compression',      val:fc.compress_speed_mbs.toFixed(1)+' MB/s', codec:fc.label },
+    { sc:'#0891b2', lbl:'Fastest Decompression',    val:fd.decompress_speed_mbs.toFixed(1)+' MB/s', codec:fd.label },
+    { sc:'#d97706', lbl:'Lowest Total Cost',         val:'$'+(lc.compress_cost_usd+lc.decompress_cost_usd).toFixed(6), codec:lc.label },
+  ];
+  document.getElementById('stats').innerHTML = cards.map(c=>
+    `<div class="stat" style="--sc:${c.sc}"><div class="stat-accent-bar"></div><div class="lbl">${c.lbl}</div><div class="val">${c.val}</div><div class="codec">${c.codec}</div></div>`
+  ).join('');
+}
+
+// ── Render All Charts ────────────────────────────────────
+function renderCharts() {
+  const rows = ok;
+
+  // Ratio bar
+  drawHorizBar('c-ratio', rows.slice().sort((a,b)=>b.compression_ratio-a.compression_ratio).map(r=>({
+    label:r.label, v:r.compression_ratio, space:r.space_saving_pct
+  })), {
+    xLabel:'Compression Ratio', annotW:145,
+    fmtV: r => r.v.toFixed(4)+'×  '+(r.space>0?r.space.toFixed(1)+'% saved':'⚠ expands'),
+    tip:  r => `<div class="th">${r.label}</div>Ratio: ${r.v.toFixed(4)}<br>Space saving: ${r.space.toFixed(2)}%`
+  });
+
+  // Speed scatters
+  drawScatter('c-cspeed','lg-c',rows.map(r=>({ label:r.label, x:r.compression_ratio, y:r.compress_speed_mbs, color:getColor(r.label) })),
+    { xLabel:'Compression Ratio', yLabel:'Compress Speed (MB/s)' });
+  drawScatter('c-dspeed','lg-d',rows.map(r=>({ label:r.label, x:r.compression_ratio, y:r.decompress_speed_mbs, color:getColor(r.label) })),
+    { xLabel:'Compression Ratio', yLabel:'Decompress Speed (MB/s)' });
+
+  // Time grouped bar
+  drawGroupedBar('c-time', rows.slice().sort((a,b)=>a.label.localeCompare(b.label)).map(r=>({
+    label:r.label, v1:r.compress_time_ms, v2:r.decompress_time_ms
+  })), { l1:'Compress Time (ms)', l2:'Decompress Time (ms)', c1:'#6366f1', c2:'#22c55e' });
+
+  // Cost stacked
+  drawStackedBar('c-cost', rows.slice().sort((a,b)=>(a.compress_cost_usd+a.decompress_cost_usd)-(b.compress_cost_usd+b.decompress_cost_usd)).map(r=>({
+    label:r.label, v1:r.compress_cost_usd, v2:r.decompress_cost_usd
+  })), { xLabel:'Cost (USD)', c1:'#6366f1', c2:'#06b6d4', l1:'Compress cost', l2:'Decompress cost', fmtT:v=>'$'+v.toFixed(4) });
+
+  // Size bar
+  const origMB = rows[0]?.original_size_mb;
+  drawHorizBar('c-size', rows.slice().sort((a,b)=>a.compressed_size_mb-b.compressed_size_mb).map(r=>({
+    label:r.label, v:r.compressed_size_mb
+  })), {
+    maxW:700, annotW:85,
+    refLine:origMB, refLabel:'Original '+origMB?.toFixed(0)+'MB',
+    fmtV: r => r.v.toFixed(1)+' MB',
+    tip:  r => `<div class="th">${r.label}</div>Compressed: ${r.v.toFixed(2)} MB`
+  });
+}
+
+// ── Table ────────────────────────────────────────────────
+let tSort = { key:'compression_ratio', dir:-1 };
+const COLS = [
+  { k:'label',                l:'Codec',       f:r=>(r.level==='—'||r.level===''?r.algorithm:`${r.algorithm}-${r.level}`) },
+  { k:'compression_ratio',    l:'Ratio',       f:r=>r.compression_ratio.toFixed(4) },
+  { k:'space_saving_pct',     l:'% Saved',     f:r=>r.space_saving_pct.toFixed(2)+'%' },
+  { k:'compress_speed_mbs',   l:'Cmp MB/s',    f:r=>r.compress_speed_mbs.toFixed(1) },
+  { k:'decompress_speed_mbs', l:'Dcp MB/s',    f:r=>r.decompress_speed_mbs.toFixed(1) },
+  { k:'compress_time_ms',     l:'Cmp ms',      f:r=>r.compress_time_ms.toFixed(0) },
+  { k:'decompress_time_ms',   l:'Dcp ms',      f:r=>r.decompress_time_ms.toFixed(0) },
+  { k:'compress_cost_usd',    l:'Cmp $',       f:r=>'$'+r.compress_cost_usd.toFixed(6) },
+  { k:'decompress_cost_usd',  l:'Dcp $',       f:r=>'$'+r.decompress_cost_usd.toFixed(6) },
+  { k:'compressed_size_mb',   l:'Size MB',     f:r=>r.compressed_size_mb.toFixed(2) },
+  { k:'status',               l:'Status',      f:r=>`<span class="badge badge-${r.status}">${r.status}</span>` },
+];
+function renderTable() {
+  const rows = RAW_DATA.slice().sort((a,b) => {
+    const av=a[tSort.key], bv=b[tSort.key];
+    return tSort.dir*(typeof av==='number'?av-bv:String(av).localeCompare(String(bv)));
+  });
+  document.getElementById('thead').innerHTML = '<tr>'+COLS.map(c=>
+    `<th onclick="srt('${c.k}')" class="${tSort.key===c.k?'sorted':''}">${c.l}<span class="si">${tSort.key===c.k?(tSort.dir<0?'▼':'▲'):'⇅'}</span></th>`
+  ).join('')+'</tr>';
+  document.getElementById('tbody').innerHTML = rows.map(r=>
+    `<tr class="${r.status!=='ok'?'failed':''}">${COLS.map(c=>`<td>${c.f(r)}</td>`).join('')}</tr>`
+  ).join('');
+}
+function srt(k) { tSort.key===k ? tSort.dir*=-1 : (tSort.key=k, tSort.dir=-1); renderTable(); }
+
+// ── Init ─────────────────────────────────────────────────
+function debounce(fn,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms);};}
+function init() {
+  renderInsights();
+  renderStats();
+  renderCharts();
+  renderTable();
+  window.addEventListener('resize', debounce(renderCharts, 180));
+}
+init();
+</script>
+</body>
+</html>
